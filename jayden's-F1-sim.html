@@ -1,0 +1,311 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+<title>F1 Ultimate Simulator</title>
+
+<style>
+body{
+  margin:0;
+  background:#0a0a0a;
+  color:white;
+  font-family:"Comic Sans MS", Arial;
+}
+
+.header{background:#e10600;padding:12px}
+button{padding:10px;margin-right:5px}
+
+.section{
+  background:#111;
+  margin:10px;
+  padding:15px;
+  border-radius:8px;
+  line-height:1.6;
+}
+</style>
+</head>
+
+<body>
+
+<div class="header">
+<button onclick="startSeason()">Start Season</button>
+<button onclick="nextRace()">Next Race</button>
+</div>
+
+<div id="quali" class="section"></div>
+<div id="qualiTower" class="section"></div>
+<div id="breakdown" class="section"></div>
+<div id="race" class="section"></div>
+<div id="raceTower" class="section"></div>
+
+<div class="section">
+<h3>🏆 Championship</h3>
+<div id="standings"></div>
+</div>
+
+<script>
+
+// ===== DRIVERS =====
+const drivers=[
+"Verstappen","Perez","Hamilton","Russell","Leclerc","Sainz",
+"Norris","Piastri","Alonso","Stroll","Gasly","Ocon",
+"Tsunoda","Ricciardo","Albon","Sargeant",
+"Bottas","Zhou","Magnussen","Hulkenberg","Bearman","Antonelli"
+];
+
+// ===== TEAM COLOURS & ICONS =====
+const colors={
+Verstappen:"#3671C6",Perez:"#3671C6",
+Hamilton:"#00D2BE",Russell:"#00D2BE",
+Leclerc:"#DC0000",Sainz:"#DC0000",
+Norris:"#FF8700",Piastri:"#FF8700",
+Alonso:"#006F62",Stroll:"#006F62"
+};
+
+const icons={
+Verstappen:"🔵",Perez:"🔵",
+Hamilton:"🟢",Russell:"🟢",
+Leclerc:"🔴",Sainz:"🔴",
+Norris:"🟠",Piastri:"🟠",
+Alonso:"🟩",Stroll:"🟩",
+Gasly:"🔷",Ocon:"🔷",
+Tsunoda:"🔘",Ricciardo:"🔘",
+Albon:"🔹",Sargeant:"🔹",
+Bottas:"🔺",Zhou:"🔺",
+Magnussen:"⚪",Hulkenberg:"⚪",
+Bearman:"⚫",Antonelli:"⚫"
+};
+
+// ===== PERFORMANCE =====
+const team={
+Verstappen:95,Perez:95,Hamilton:94,Russell:94,
+Leclerc:93,Sainz:93,Norris:92,Piastri:92
+};
+
+const skill={
+Verstappen:98,Hamilton:97,Norris:95,Leclerc:95
+};
+
+// ===== TRACKS =====
+const tracks=[
+"Bahrain","Saudi Arabia","Australia","Japan","China","Miami",
+"Imola","Monaco","Canada","Spain","Austria","Britain","Hungary",
+"Belgium","Netherlands","Italy","Azerbaijan","Singapore",
+"USA","Mexico","Brazil","Las Vegas","Qatar","Abu Dhabi"
+];
+
+// WEATHER BIAS
+const bias={
+"Britain":"Chaos","Belgium":"Chaos","Brazil":"Chaos","Las Vegas":"Chaos",
+"Monaco":"Wet","Singapore":"Wet"
+};
+
+// ===== CAREER =====
+let career={race:0,points:{}};
+drivers.forEach(d=>career.points[d]=0);
+
+// ===== GRID DISPLAY =====
+function renderGrid(order, element){
+
+let html=`<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">`;
+
+for(let i=0;i<order.length;i+=2){
+
+let d1=order[i];
+let d2=order[i+1];
+
+function box(d,pos){
+return `
+<div style="
+display:flex;
+align-items:center;
+background:#1a1a1a;
+border-left:6px solid ${colors[d]||"#fff"};
+padding:10px;
+border-radius:8px">
+
+<div style="font-size:20px;font-weight:bold;width:35px;margin-right:10px">${pos}</div>
+
+<div>
+<b style="display:flex;align-items:center;gap:6px;color:${colors[d]||"#fff"}">
+<span style="font-size:20px">${icons[d]}</span> ${d}
+</b>
+<span style="font-size:11px;color:#aaa">${d.substring(0,3)}</span>
+</div>
+
+</div>`;
+}
+
+html+=box(d1,i+1);
+html+=d2?box(d2,i+2):"<div></div>";
+}
+
+html+="</div>";
+document.getElementById(element).innerHTML=html;
+}
+
+// ===== QUALIFYING =====
+function qualiScore(d){
+let base=(team[d]||85)*0.8+(skill[d]||80);
+if(d==="Verstappen"||d==="Hamilton") base+=10;
+return base + Math.random()*2;
+}
+
+function runQuali(){
+
+let res=drivers.map(d=>({d,score:qualiScore(d)}))
+.sort((a,b)=>b.score-a.score);
+
+let grid=[];
+let pole=86.5;
+
+let html="<h3>🏁 Qualifying</h3>";
+
+res.forEach((r,i)=>{
+let t=pole+i*0.2;
+let gap=i===0?"":` (+${(t-pole).toFixed(3)}s)`;
+html+=`P${i+1} ${r.d} – ${t.toFixed(3)}${gap}<br>`;
+grid.push(r.d);
+});
+
+quali.innerHTML=html;
+renderGrid(grid,"qualiTower");
+
+return grid;
+}
+
+// ===== WEATHER =====
+function getWeather(track){
+let r=Math.random();
+
+if(bias[track]){
+return {
+start:"Dry",
+changes:[
+{lap:10,to:"Rain"},
+{lap:25,to:"Heavy Rain"},
+{lap:45,to:"Dry"}
+]};
+}
+
+return r<0.7
+?{start:"Dry",changes:[]}
+:{start:"Dry",changes:[{lap:20,to:"Rain"}]};
+}
+
+// ===== RACE PERFORMANCE =====
+function perf(d,w){
+let base=(team[d]||85)*0.6 + (skill[d]||80)*0.8;
+
+if(d==="Verstappen"||d==="Hamilton") base+=6;
+
+if(w!=="Dry") base+=10;
+
+return base + Math.random()*4;
+}
+
+// ===== SIMULATION =====
+function simulate(grid,track){
+
+let wData=getWeather(track);
+let weather=wData.start;
+
+let order=[...grid];
+let gaps={};
+order.forEach((d,i)=>gaps[d]=i*1.2);
+
+let breakdown="<h3>🏎 Race Breakdown</h3>";
+let events="<h3>📢 Race Events</h3>";
+
+for(let lap=5;lap<=60;lap+=5){
+
+wData.changes.forEach(c=>{
+if(lap===c.lap){
+weather=c.to;
+events+=`🌧 ${weather} starts<br>`;
+}
+});
+
+order.sort((a,b)=>perf(b,weather)-perf(a,weather));
+
+// overtakes
+for(let i=1;i<order.length;i++){
+if(gaps[order[i]]-gaps[order[i-1]]<1 && Math.random()<0.3){
+[order[i-1],order[i]]=[order[i],order[i-1]];
+events+=`⚔️ ${order[i-1]} passes ${order[i]}<br>`;
+}
+}
+
+// update gaps
+order.forEach((d,i)=>{
+gaps[d]=i===0?0:gaps[order[i-1]]+(Math.random()+0.5);
+});
+
+let top10=order.slice(0,10);
+
+// commentary
+let gapLead=gaps[top10[1]];
+
+let front=gapLead<1
+?`🔥 ${top10[1]} right behind ${top10[0]}`
+:gapLead<2
+?`⚔️ ${top10[1]} chasing ${top10[0]}`
+:`✅ ${top10[0]} leads comfortably`;
+
+breakdown+=`
+<b>Lap ${lap}</b><br>
+🌤 ${weather}<br>
+${front}<br>
+
+${top10.map((d,i)=>
+i===0?`P1 ${d}`:`P${i+1} ${d} +${gaps[d].toFixed(1)}s`
+).join("<br>")}
+
+<br><br>`;
+}
+
+renderGrid(order,"raceTower");
+
+return {order,events,breakdown};
+}
+
+// ===== NEXT RACE =====
+function nextRace(){
+
+if(career.race>=tracks.length){
+alert("Season Complete");
+return;
+}
+
+let track=tracks[career.race];
+
+let grid=runQuali();
+let r=simulate(grid,track);
+
+breakdown.innerHTML=r.breakdown;
+race.innerHTML=`<h3>${track}</h3>${r.events}`;
+
+// points
+let pts=[25,18,15,12,10,8,6,4,2,1];
+pts.forEach((p,i)=>{
+if(r.order[i]) career.points[r.order[i]]+=p;
+});
+
+career.race++;
+
+standings.innerHTML=Object.entries(career.points)
+.sort((a,b)=>b[1]-a[1])
+.map((d,i)=>`${i+1}. ${d[0]} ${d[1]} pts`)
+.join("<br>");
+}
+
+// ===== START =====
+function startSeason(){
+career={race:0,points:{}};
+drivers.forEach(d=>career.points[d]=0);
+}
+
+</script>
+
+</body>
+</html>
